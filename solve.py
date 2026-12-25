@@ -174,6 +174,11 @@ def correct_plot(
     dx_m = float(col_shift) * pixel_size_x   
     dy_m = -float(row_shift) * pixel_size_y  
 
+    if bnd_src.crs.to_epsg() == 3857:
+        ground_scale = float(np.cos(np.radians(geom_4326.centroid.y)))
+        dx_m *= ground_scale
+        dy_m *= ground_scale
+
     shift_magnitude = (dx_m**2 + dy_m**2) ** 0.5
 
 
@@ -196,10 +201,11 @@ def correct_plot(
     )
     confidence = float(np.clip(confidence, 0.0, 1.0))
 
+    area_text = "N/A" if area_ratio is None else f"{area_ratio:.2f}"
     note = (
         f"dx={dx_m:.1f}m dy={dy_m:.1f}m shift={shift_magnitude:.1f}m "
         f"corr={corr_quality:.2f} signal={boundary_signal:.3f} "
-        f"area_ratio={area_ratio:.2f if area_ratio else 'N/A'} conf={confidence:.2f}"
+        f"area_ratio={area_text} conf={confidence:.2f}"
     )
 
     if shift_magnitude > MAX_SHIFT_M:
@@ -240,7 +246,7 @@ def _compute_global_shift(village) -> tuple[float, float]:
     return statistics.median(dxs), statistics.median(dys)
 
 
-def solve(village_dir: str | Path) -> gpd.GeoDataFrame:
+def solve(village_dir: str | Path, per_plot: bool = False) -> gpd.GeoDataFrame:
     from bhume import load, write_predictions, score
 
     village = load(village_dir)
@@ -304,6 +310,14 @@ def solve(village_dir: str | Path) -> gpd.GeoDataFrame:
             })
             flagged += 1
             continue
+        if per_plot:
+            matched = correct_plot(str(pn), row, geom, None, bnd_src)
+            if matched["status"] == "corrected":
+                results.append(matched)
+                corrected += 1
+                continue
+
+        # default, and fallback when per-plot matching is not trusted
         geom_shifted_utm = translate(geom_utm, gdx, gdy)
         tf = Transformer.from_crs(utm, "EPSG:4326", always_xy=True)
         geom_shifted_4326 = shp_transform(lambda xs, ys, z=None: tf.transform(xs, ys), geom_shifted_utm)
@@ -335,5 +349,6 @@ def solve(village_dir: str | Path) -> gpd.GeoDataFrame:
 
 
 if __name__ == "__main__":
-    village_dir = sys.argv[1] if len(sys.argv) > 1 else "data/34855_vadnerbhairav_chandavad_nashik"
-    solve(village_dir)
+    args = [a for a in sys.argv[1:] if a != "--per-plot"]
+    village_dir = args[0] if args else "data/34855_vadnerbhairav_chandavad_nashik"
+    solve(village_dir, per_plot="--per-plot" in sys.argv)
