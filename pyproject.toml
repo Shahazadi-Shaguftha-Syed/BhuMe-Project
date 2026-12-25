@@ -11,6 +11,8 @@ dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",
     "pillow>=10.0",
+    "pyproj>=3.6",
+    "scikit-image>=0.22",
 ]
 
 # The `bhume` helpers are imported directly from the project root (see quickstart.py);
